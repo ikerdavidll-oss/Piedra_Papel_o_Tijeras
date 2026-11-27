@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piedra, Papel o Tijeras Estratégico 9×9</title>
+<style>
+  :root {
+    --bg: #181a1f;
+    --panel: #22262e;
+    --text: #f0f2f5;
+    --accent: #4dabf7;
+    --sq-light: #e9d8a6;
+    --sq-dark: #bc8a5f;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start;
+    gap: 24px; padding: 24px;
+  }
+  .board-wrap {
+    background: var(--panel); padding: 18px 22px 14px 14px; border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); display: flex; flex-direction: column; align-items: center;
+  }
+  .board-with-coords {
+    display: grid;
+    grid-template-columns: 24px auto;
+    grid-template-rows: auto 24px;
+    align-items: center;
+    justify-items: center;
+    gap: 6px;
+  }
+  .rank-labels {
+    display: grid;
+    grid-template-rows: repeat(9, 54px);
+    align-items: center;
+    justify-items: center;
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: #adb5bd;
+    user-select: none;
+  }
+  .file-labels {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(9, 54px);
+    align-items: center;
+    justify-items: center;
+    font-weight: 700;
+    font-size: 0.85rem;
+    color: #adb5bd;
+    user-select: none;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(9, 54px);
+    grid-template-rows: repeat(9, 54px);
+    border: 4px solid #2b2d42;
+    border-radius: 6px;
+    overflow: hidden;
+    user-select: none;
+  }
+  .cell {
+    width: 54px; height: 54px;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; cursor: pointer;
+    transition: filter 0.12s ease;
+  }
+  .cell.light { background: var(--sq-light); }
+  .cell.dark { background: var(--sq-dark); }
+  .cell:hover { filter: brightness(1.07); }
+  .cell.selected { box-shadow: inset 0 0 0 4px #ffd166; filter: brightness(1.12); }
+
+  .piece {
+    width: 42px; height: 42px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; pointer-events: none;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.4);
+    transition: transform 0.15s ease;
+  }
+  .cell:hover .piece { transform: scale(1.05); }
+  .piece.blue { background: #2b6cb0; border: 2.5px solid #90cdf4; }
+  .piece.red { background: #c53030; border: 2.5px solid #feb2b2; }
+
+  .hint-dot {
+    width: 15px; height: 15px; border-radius: 50%;
+    background: rgba(46, 204, 113, 0.92);
+    box-shadow: 0 0 6px rgba(0,0,0,0.4);
+    position: absolute; pointer-events: none;
+  }
+  .hint-cap {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 3px solid #e74c3c; background: rgba(231, 76, 60, 0.3);
+    position: absolute; pointer-events: none;
+  }
+
+  .sidebar {
+    background: var(--panel); padding: 20px; border-radius: 12px; width: 350px;
+    display: flex; flex-direction: column; gap: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  h1 { font-size: 1.3rem; margin: 0; color: #ffd166; }
+  .subtitle { font-size: 0.85rem; color: #adb5bd; margin-top: -8px; }
+  .status {
+    background: #14161a; padding: 12px; border-radius: 8px; font-weight: bold;
+    text-align: center; border-left: 4px solid var(--accent); font-size: 1rem;
+  }
+  .scoreboard {
+    display: flex; justify-content: space-between; gap: 10px;
+  }
+  .score-box {
+    flex: 1; background: #14161a; padding: 8px 10px; border-radius: 8px;
+    text-align: center; font-size: 0.85rem; font-weight: 600;
+  }
+  .score-box.blue { border-bottom: 3px solid #4dabf7; }
+  .score-box.red { border-bottom: 3px solid #ff6b6b; }
+
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select {
+    background: #343a40; color: var(--text); border: 1px solid #495057;
+    padding: 9px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; flex: 1;
+  }
+  button:hover, select:hover { background: #495057; }
+  .rules { font-size: 0.85rem; line-height: 1.45; background: #1c1f26; padding: 12px; border-radius: 8px; }
+  .rules ul { padding-left: 18px; margin: 6px 0 0; }
+  .history {
+    background: #14161a; padding: 10px; border-radius: 8px; height: 140px;
+    overflow-y: auto; font-size: 0.82rem; font-family: monospace; line-height: 1.5;
+  }
+  .grid.editing { border-color: #ffd166; }
+  button.active-edit { background: #ffd166; color: #181a1f; border-color: #ffd166; }
+  .editor-panel { display: none; flex-direction: column; gap: 8px; background: #181b22; border: 1px solid #ffd166; padding: 10px; border-radius: 8px; }
+  .editor-panel.open { display: flex; }
+  .palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .pal-btn { padding: 6px; font-size: 1.1rem; border-radius: 6px; }
+  .pal-btn.selected-brush { outline: 2.5px solid #ffd166; background: #495057; }
+</style>
+</head>
+<body>
+
+<div class="board-wrap">
+  <div class="board-with-coords">
+    <div class="rank-labels" id="rankLabels"></div>
+    <div class="grid" id="board"></div>
+    <div class="file-labels" id="fileLabels"></div>
+  </div>
+</div>
+
+<div class="sidebar">
+  <h1>🪨📄✂️ Piedra, Papel o Tijeras 9×9</h1>
+  <div class="subtitle">Tablero cuadrado normal • Saltos sobre aliados</div>
+
+  <div class="status" id="status">Turno: Azul 🔵</div>
+
+  <div class="scoreboard">
+    <div class="score-box blue" id="blueCount">🔵 Azul: 9 piezas</div>
+    <div class="score-box red" id="redCount">🔴 Rojo: 9 piezas</div>
+  </div>
+
+  <div class="controls">
+    <select id="modeSelect" onchange="resetGame()">
+      <option value="pvp">2 Jugadores (Mismo dispositivo)</option>
+      <option value="ai" selected>1 Jugador vs IA (Rojo)</option>
+    </select>
+  </div>
+
+  <div class="controls">
+    <button onclick="undoMove()">↩ Deshacer</button>
+    <button onclick="resetGame()">🔄 Reiniciar</button>
+    <button id="editToggleBtn" onclick="toggleEditor()">✏️ Editar</button>
+  </div>
+
+  <div class="editor-panel" id="editorPanel">
+    <div style="font-size: 0.85rem; font-weight: bold; color: #ffd166;">🛠️ Modo Editor</div>
+    <div class="palette">
+      <button class="pal-btn selected-brush" onclick="selectBrush('blue-R', this)">🔵🪨</button>
+      <button class="pal-btn" onclick="selectBrush('blue-P', this)">🔵📄</button>
+      <button class="pal-btn" onclick="selectBrush('blue-S', this)">🔵✂️</button>
+      <button class="pal-btn" onclick="selectBrush('erase', this)">🗑️</button>
+      <button class="pal-btn" onclick="selectBrush('red-R', this)">🔴🪨</button>
+      <button class="pal-btn" onclick="selectBrush('red-P', this)">🔴📄</button>
+      <button class="pal-btn" onclick="selectBrush('red-S', this)">🔴✂️</button>
+      <button class="pal-btn" onclick="clearBoard()" title="Vaciar">🧹</button>
+    </div>
+    <select id="startTurnSelect" onchange="turn = this.value">
+      <option value="blue">Empieza: Azul 🔵</option>
+      <option value="red">Empieza: Rojo 🔴</option>
+    </select>
+  </div>
+
+  <div class="rules">
+    <strong>Reglas (Versión 6 del video):</strong>
+    <ul>
+      <li><strong>Jerarquía:</strong> 🪨 vence a ✂️, ✂️ vence a 📄, 📄 vence a 🪨.</li>
+      <li><strong>Movimiento:</strong> 1 paso en cualquiera de las 8 direcciones (como un Rey).</li>
+      <li><strong>Salto aliado:</strong> Si una casilla vecina tiene una pieza <em>tuya</em>, puedes saltar sobre ella en línea recta.</li>
+      <li><strong>Victoria:</strong> Captura todas las piezas del oponente.</li>
+    </ul>
+  </div>
+
+  <div>
+    <strong>Historial de jugadas:</strong>
+    <div class="history" id="history"></div>
+  </div>
+</div>
+<script>
+const SIZE = 9;
+const FILES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+const ICONS = { R: '🪨', P: '📄', S: '✂️' };
+const DIRS = [
+  { dr: -1, dc: -1 }, { dr: -1, dc: 0 }, { dr: -1, dc: 1 },
+  { dr: 0, dc: -1 },                     { dr: 0, dc: 1 },
+  { dr: 1, dc: -1 },  { dr: 1, dc: 0 },  { dr: 1, dc: 1 }
+];
+
+let board = [];
+let turn = 'blue';
+let selected = null;
+let validMoves = [];
+let historyStack = [];
+let moveLog = [];
+let gameOver = false;
+
+function buildCoords() {
+  const ranks = document.getElementById('rankLabels');
+  const files = document.getElementById('fileLabels');
+  ranks.innerHTML = '';
+  files.innerHTML = '';
+  for (let i = 0; i < SIZE; i++) {
+    const rDiv = document.createElement('div');
+    rDiv.textContent = SIZE - i;
+    ranks.appendChild(rDiv);
+
+    const fDiv = document.createElement('div');
+    fDiv.textContent = FILES[i];
+    files.appendChild(fDiv);
+  }
+}
+
+function coordName(r, c) {
+  return `${FILES[c]}${SIZE - r}`;
+}
+
+function inBounds(r, c) {
+  return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
+}
+
+function canCapture(attacker, defender) {
+  return (attacker === 'R' && defender === 'S') ||
+         (attacker === 'S' && defender === 'P') ||
+         (attacker === 'P' && defender === 'R');
+}
+
+function getLegalMoves(r, c) {
+  const piece = board[r][c];
+  if (!piece) return [];
+  const moves = [];
+
+  for (const d of DIRS) {
+    const nr = r + d.dr;
+    const nc = c + d.dc;
+    if (!inBounds(nr, nc)) continue;
+
+    const target = board[nr][nc];
+    if (!target) {
+      moves.push({ r: nr, c: nc, capture: false });
+    } else if (target.owner !== piece.owner) {
+      if (canCapture(piece.type, target.type)) {
+        moves.push({ r: nr, c: nc, capture: true });
+      }
+    } else if (target.owner === piece.owner) {
+      const jr = nr + d.dr;
+      const jc = nc + d.dc;
+      if (inBounds(jr, jc)) {
+        const jumpTarget = board[jr][jc];
+        if (!jumpTarget) {
+          moves.push({ r: jr, c: jc, capture: false });
+        } else if (jumpTarget.owner !== piece.owner && canCapture(piece.type, jumpTarget.type)) {
+          moves.push({ r: jr, c: jc, capture: true });
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function initBoard() {
+  board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  const cols = Array.of(3, 4, 5); // Columnas D, E, F
+
+  for (const c of cols) {
+    // Jugador Superior (Rojo) - Filas 9, 8, 7 (índices 0, 1, 2)
+    board[0][c] = { owner: 'red', type: 'S' }; // Fila 9: Tijeras
+    board[1][c] = { owner: 'red', type: 'P' }; // Fila 8: Papel
+    board[2][c] = { owner: 'red', type: 'R' }; // Fila 7: Piedra
+
+    // Jugador Inferior (Azul) - Filas 3, 2, 1 (índices 6, 7, 8)
+    board[6][c] = { owner: 'blue', type: 'R' }; // Fila 3: Piedra
+    board[7][c] = { owner: 'blue', type: 'P' }; // Fila 2: Papel
+    board[8][c] = { owner: 'blue', type: 'S' }; // Fila 1: Tijeras
+  }
+}
+
+function updateScoreboard() {
+  let blue = 0, red = 0;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c]?.owner === 'blue') blue++;
+      if (board[r][c]?.owner === 'red') red++;
+    }
+  }
+  document.getElementById('blueCount').textContent = `🔵 Azul: ${blue} pieza${blue === 1 ? '' : 's'}`;
+  document.getElementById('redCount').textContent = `🔴 Rojo: ${red} pieza${red === 1 ? '' : 's'}`;
+  return { blue, red };
+}
+
+function render() {
+  const grid = document.getElementById('board');
+  grid.innerHTML = '';
+
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      const cell = document.createElement('div');
+      const isLight = (r + c) % 2 === 0;
+      const isSel = selected && selected.r === r && selected.c === c;
+      cell.className = 'cell ' + (isLight ? 'light' : 'dark') + (isSel ? ' selected' : '');
+      cell.onclick = () => onCellClick(r, c);
+
+      const piece = board[r][c];
+      if (piece) {
+        const pEl = document.createElement('div');
+        pEl.className = 'piece ' + piece.owner;
+        pEl.textContent = ICONS[piece.type];
+        cell.appendChild(pEl);
+      }
+
+      const move = validMoves.find(m => m.r === r && m.c === c);
+      if (move) {
+        const hint = document.createElement('div');
+        hint.className = move.capture ? 'hint-cap' : 'hint-dot';
+        cell.appendChild(hint);
+      }
+
+      grid.appendChild(cell);
+    }
+  }
+  updateScoreboard();
+}
+
+function onCellClick(r, c) {
+  if (gameOver) return;
+  if (document.getElementById('modeSelect').value === 'ai' && turn === 'red') return;
+
+  const move = validMoves.find(m => m.r === r && m.c === c);
+  if (selected && move) {
+    executeMove(selected.r, selected.c, r, c);
+    return;
+  }
+
+  const piece = board[r][c];
+  if (piece && piece.owner === turn) {
+    selected = { r, c };
+    validMoves = getLegalMoves(r, c);
+  } else {
+    selected = null;
+    validMoves = [];
+  }
+  render();
+}
+
+function executeMove(fr, fc, tr, tc) {
+  historyStack.push(JSON.stringify({ board, turn, moveLog }));
+  const mover = board[fr][fc];
+  const target = board[tr][tc];
+
+  board[tr][tc] = mover;
+  board[fr][fc] = null;
+
+  const who = turn === 'blue' ? '🔵' : '🔴';
+  const from = coordName(fr, fc);
+  const to = coordName(tr, tc);
+  const action = target ? ` captura ${ICONS[target.type]} en` : ` →`;
+  moveLog.unshift(`${who} ${ICONS[mover.type]} ${from}${action} ${to}`);
+  document.getElementById('history').innerHTML = moveLog.map(m => `<div>${m}</div>`).join('');
+
+  selected = null;
+  validMoves = [];
+
+  if (checkWin()) {
+    render();
+    return;
+  }
+
+  turn = turn === 'blue' ? 'red' : 'blue';
+  updateStatus();
+  render();
+
+  if (!gameOver && document.getElementById('modeSelect').value === 'ai' && turn === 'red') {
+    setTimeout(aiTurn, 350);
+  }
+}
+
+function checkWin() {
+  const { blue, red } = updateScoreboard();
+  if (red === 0) {
+    document.getElementById('status').textContent = '🏆 ¡Gana Azul!';
+    gameOver = true;
+    return true;
+  }
+  if (blue === 0) {
+    document.getElementById('status').textContent = '🏆 ¡Gana Rojo!';
+    gameOver = true;
+    return true;
+  }
+  return false;
+}
+
+function updateStatus() {
+  document.getElementById('status').textContent =
+    turn === 'blue' ? 'Turno: Azul 🔵' : 'Turno: Rojo 🔴';
+}
+
+function aiTurn() {
+  const allMoves = [];
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      if (board[r][c]?.owner === 'red') {
+        const moves = getLegalMoves(r, c);
+        for (const m of moves) {
+          let score = m.capture ? 50 : 0;
+          score += (4 - Math.abs(4 - m.r)) + (4 - Math.abs(4 - m.c));
+          const myType = board[r][c].type;
+          for (const d of DIRS) {
+            const ar = m.r + d.dr, ac = m.c + d.dc;
+            if (inBounds(ar, ac)) {
+              const adj = board[ar][ac];
+              if (adj && adj.owner === 'blue' && canCapture(adj.type, myType)) {
+                score -= 35;
+              }
+            }
+          }
+          allMoves.push({ fr: r, fc: c, tr: m.r, tc: m.c, score: score + Math.random() * 5 });
+        }
+      }
+    }
+  }
+  if (allMoves.length === 0) {
+    document.getElementById('status').textContent = '🤝 Sin movimientos (Empate)';
+    gameOver = true;
+    return;
+  }
+  allMoves.sort((a, b) => b.score - a.score);
+  const best = allMoves.at(0);
+  executeMove(best.fr, best.fc, best.tr, best.tc);
+}
+
+function undoMove() {
+  if (historyStack.length === 0) return;
+  if (document.getElementById('modeSelect').value === 'ai' && turn === 'blue' && historyStack.length >= 2) {
+    historyStack.pop();
+  }
+  const prev = JSON.parse(historyStack.pop());
+  board = prev.board;
+  turn = prev.turn;
+  moveLog = prev.moveLog;
+  gameOver = false;
+  selected = null;
+  validMoves = [];
+  document.getElementById('history').innerHTML = moveLog.map(m => `<div>${m}</div>`).join('');
+  updateStatus();
+  render();
+}
+
+function resetGame() {
+  initBoard();
+  turn = 'blue';
+  selected = null;
+  validMoves = [];
+  historyStack = [];
+  moveLog = [];
+  gameOver = false;
+  document.getElementById('history').innerHTML = '';
+  updateStatus();
+  render();
+}
+
+let isEditing = false;
+let currentBrush = 'blue-R';
+
+function toggleEditor() {
+  isEditing = !isEditing;
+  document.getElementById('board').classList.toggle('editing', isEditing);
+  document.getElementById('editorPanel').classList.toggle('open', isEditing);
+  const btn = document.getElementById('editToggleBtn');
+  btn.classList.toggle('active-edit', isEditing);
+  btn.textContent = isEditing ? '✅ Listo' : '✏️ Editar';
+  selected = null;
+  validMoves = [];
+
+  if (isEditing) {
+    document.getElementById('startTurnSelect').value = turn;
+    document.getElementById('status').textContent = '✏️ Editando tablero...';
+  } else {
+    historyStack = [];
+    moveLog = [];
+    gameOver = false;
+    document.getElementById('history').innerHTML = '';
+    updateStatus();
+    if (!checkWin() && document.getElementById('modeSelect').value === 'ai' && turn === 'red') {
+      setTimeout(aiTurn, 350);
+    }
+  }
+  render();
+}
+
+function selectBrush(brush, el) {
+  currentBrush = brush;
+  document.querySelectorAll('.pal-btn').forEach(b => b.classList.remove('selected-brush'));
+  el.classList.add('selected-brush');
+}
+
+function clearBoard() {
+  board = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+  render();
+}
+
+const baseCellClick = onCellClick;
+onCellClick = function(r, c) {
+  if (isEditing) {
+    if (currentBrush === 'erase') {
+      board[r][c] = null;
+    } else {
+      const parts = currentBrush.split('-');
+      board[r][c] = { owner: parts.at(0), type: parts.at(1) };
+    }
+    render();
+    return;
+  }
+  baseCellClick(r, c);
+};
+
+const baseResetGame = resetGame;
+resetGame = function() {
+  if (isEditing) toggleEditor();
+  baseResetGame();
+};
+
+buildCoords();
+resetGame();
+</script>
+</body>
+</html>
